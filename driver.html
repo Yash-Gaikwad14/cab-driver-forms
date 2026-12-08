@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Driver Trip Form — Cab Entry</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; color: #0f172a; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+
+  <!-- Simple Driver-Only Top Bar -->
+  <header class="bg-slate-900 text-white px-4 py-3.5 sticky top-0 z-20 shadow">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-lg font-extrabold text-slate-950">
+          🚗
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold leading-tight">Cab Driver Trip Entry</h1>
+          <p class="text-[11px] text-slate-300">Fill trip details &amp; tap Submit</p>
+        </div>
+      </div>
+      <div id="conn-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+        Connecting...
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+
+    <!-- Offline Queue Banner (shown only if trips are waiting to sync) -->
+    <div id="offline-queue-banner" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+      <div class="text-xs font-semibold text-amber-900">
+        <span id="offline-queue-count">0</span> trip(s) saved on phone (waiting for internet)
+      </div>
+      <button type="button" onclick="DriverApp.flushOfflineQueue()" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold whitespace-nowrap">
+        Sync Now
+      </button>
+    </div>
+
+    <!-- Success Screen (shown after submission) -->
+    <section id="success-screen" class="hidden bg-white rounded-2xl border-2 border-emerald-400 shadow-sm p-6 text-center space-y-4">
+      <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-3xl mx-auto">
+        ✅
+      </div>
+      <div>
+        <h2 class="text-xl font-extrabold text-slate-900">Trip Saved!</h2>
+        <p id="success-detail" class="text-sm text-slate-600 mt-1"></p>
+      </div>
+      <div id="success-sync-note" class="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-700"></div>
+      <button
+        type="button"
+        onclick="DriverApp.startNextTrip()"
+        class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-extrabold text-base shadow"
+      >
+        ➕ Enter Next Trip
+      </button>
+    </section>
+
+    <!-- Driver Trip Form -->
+    <form id="driver-form" class="space-y-4" novalidate>
+
+      <!-- Step 1: Driver & Car -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-600">Step 1 • Driver &amp; Car</div>
+
+        <div>
+          <label for="d-driver" class="block text-sm font-bold text-slate-800 mb-1">Your Name (Driver) *</label>
+          <select id="d-driver" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base bg-white font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+        </div>
+
+        <div>
+          <label for="d-car-number" class="block text-sm font-bold text-slate-800 mb-1">Car Number *</label>
+          <select id="d-car-number" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base bg-white font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-semibold text-slate-500">Car Model (Auto-selected)</div>
+            <div id="d-model-label" class="text-sm font-bold text-slate-900">Swift Dzire</div>
+          </div>
+          <button type="button" onclick="DriverApp.toggleModelEdit()" class="text-xs font-bold text-indigo-600 px-2.5 py-1 rounded-lg hover:bg-indigo-50">
+            Change
+          </button>
+        </div>
+        <div id="d-model-select-wrap" class="hidden">
+          <label for="d-car-model" class="block text-xs font-bold text-slate-600 mb-1">Select Car Model *</label>
+          <select id="d-car-model" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white font-semibold"></select>
+        </div>
+      </div>
+
+      <!-- Step 2: Date, Time & Passenger -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-600">Step 2 • Trip &amp; Passenger</div>
+
+        <div>
+          <label for="d-date" class="block text-sm font-bold text-slate-800 mb-1">Trip Date *</label>
+          <input id="d-date" type="date" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <!-- Timing Panel: Simple 1-2-3-4 Flow for Drivers -->
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+          <div>
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-800">🕒 Your Duty &amp; Trip Timing</div>
+            <p class="text-[11px] text-slate-500 mt-0.5">Fill times in order: Leave home &rarr; Pickup &rarr; Drop &rarr; Back home. Tap <strong>⏱️ Now</strong> to set current time.</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="d-leave-home-time" class="text-xs font-bold text-slate-700">1. Left Home</label>
+                <button type="button" onclick="DriverApp.setTimeNow('d-leave-home-time')" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-md">⏱️ Now</button>
+              </div>
+              <input id="d-leave-home-time" type="time" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="d-start-time" class="text-xs font-bold text-slate-800">2. Pickup Time *</label>
+                <button type="button" onclick="DriverApp.setTimeNow('d-start-time')" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-md">⏱️ Now</button>
+              </div>
+              <input id="d-start-time" type="time" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="d-end-time" class="text-xs font-bold text-slate-800">3. Drop Time *</label>
+                <button type="button" onclick="DriverApp.setTimeNow('d-end-time')" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-md">⏱️ Now</button>
+              </div>
+              <input id="d-end-time" type="time" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="d-return-home-time" class="text-xs font-bold text-slate-700">4. Back Home</label>
+                <button type="button" onclick="DriverApp.setTimeNow('d-return-home-time')" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-md">⏱️ Now</button>
+              </div>
+              <input id="d-return-home-time" type="time" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+            <div class="bg-white border border-slate-200 rounded-xl py-2 px-1">
+              <div class="text-[10px] font-semibold text-slate-500">With Passenger</div>
+              <div id="d-live-trip-dur" class="text-xs font-extrabold text-indigo-700 tabular-nums mt-0.5">0m</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl py-2 px-1">
+              <div class="text-[10px] font-semibold text-slate-500">Home to Home</div>
+              <div id="d-live-duty-dur" class="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">—</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-xl py-2 px-1">
+              <div class="text-[10px] font-semibold text-slate-500">Empty Travel</div>
+              <div id="d-live-transit-dur" class="text-xs font-extrabold text-amber-700 tabular-nums mt-0.5">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label for="d-company" class="block text-sm font-bold text-slate-800 mb-1">Company / Client *</label>
+          <select id="d-company" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base bg-white font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+        </div>
+
+        <div>
+          <label for="d-passenger" class="block text-sm font-bold text-slate-800 mb-1">Passenger / Officer Name *</label>
+          <input id="d-passenger" type="text" placeholder="e.g., Mr. Sharma" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="d-pickup" class="block text-sm font-bold text-slate-800 mb-1">Pickup From *</label>
+            <input id="d-pickup" type="text" placeholder="e.g., Company gate" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="d-drop" class="block text-sm font-bold text-slate-800 mb-1">Drop To *</label>
+            <input id="d-drop" type="text" placeholder="e.g., Airport" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label for="d-purpose" class="block text-sm font-bold text-slate-800 mb-1">Trip Purpose *</label>
+          <select id="d-purpose" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-base bg-white font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+        </div>
+      </div>
+
+      <!-- Step 3: Meter (Odometer km) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-600">Step 3 • Meter Reading (km)</div>
+          <span id="d-prefill-hint" class="hidden text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">Auto-filled</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="d-start-km" class="block text-sm font-bold text-slate-800 mb-1">Start km *</label>
+            <input id="d-start-km" type="number" inputmode="numeric" min="1" step="1" placeholder="45200" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-lg font-extrabold tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="d-end-km" class="block text-sm font-bold text-slate-800 mb-1">End km *</label>
+            <input id="d-end-km" type="number" inputmode="numeric" min="1" step="1" placeholder="45265" required class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-lg font-extrabold tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+        </div>
+
+        <!-- Distance Feedback Box (No rates/money shown to driver) -->
+        <div id="d-distance-box" class="rounded-xl bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+          <span class="text-sm font-semibold text-slate-300">Total Trip Distance</span>
+          <span id="d-live-km" class="text-2xl font-extrabold tabular-nums text-emerald-400">0 km</span>
+        </div>
+
+        <div id="d-km-warning" class="hidden rounded-xl p-3 text-sm font-bold border"></div>
+      </div>
+
+      <!-- Step 4: Photo & Notes -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-600">Step 4 • Photo &amp; Notes</div>
+
+        <label for="d-photo-file" class="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-indigo-300 bg-indigo-50/60 hover:bg-indigo-50 rounded-2xl p-4 cursor-pointer text-center">
+          <span class="text-2xl">📷</span>
+          <span class="text-sm font-bold text-indigo-900">Tap to Take Meter / Toll Photo</span>
+          <span class="text-[11px] text-indigo-600">Optional — auto-compressed to save mobile data</span>
+          <input id="d-photo-file" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+
+        <div id="d-photo-preview" class="hidden flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div class="flex items-center gap-3">
+            <img id="d-photo-img" src="" alt="Preview" class="w-14 h-14 object-cover rounded-lg border border-slate-300" />
+            <div class="text-xs font-bold text-slate-700">Photo attached ✅</div>
+          </div>
+          <button type="button" onclick="DriverApp.clearPhoto()" class="text-xs font-bold text-rose-600 px-2.5 py-1">Remove</button>
+        </div>
+
+        <div>
+          <label for="d-photo-url" class="block text-xs font-semibold text-slate-500 mb-1">Or paste image link (Optional)</label>
+          <input id="d-photo-url" type="url" placeholder="https://..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <label for="d-remarks" class="block text-sm font-bold text-slate-800 mb-1">Notes / Toll / Parking (Optional)</label>
+          <textarea id="d-remarks" rows="2" placeholder="e.g., Toll ₹120, Airport parking" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+      </div>
+
+      <div id="d-error-box" class="hidden rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-sm font-bold px-4 py-3"></div>
+
+      <button
+        id="d-submit-btn"
+        type="submit"
+        class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-lg shadow-lg transition"
+      >
+        ✅ SUBMIT TRIP
+      </button>
+    </form>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Optional: paste your deployed Google Apps Script /exec URL here before hosting on GitHub Pages / Netlify
+      const DEFAULT_API_URL = '';
+
+      const KEYS = {
+        API_URL: 'cab_driver_api_url_v1',
+        LAST_DRIVER: 'cab_driver_last_name_v1',
+        LAST_CAR: 'cab_driver_last_car_v1',
+        LAST_KM_MAP: 'cab_driver_last_km_map_v1',
+        OFFLINE_QUEUE: 'cab_driver_offline_queue_v1'
+      };
+
+      const FALLBACK_LISTS = {
+        drivers: ['Ramesh', 'Suresh', 'Mahesh', 'Vikram', 'Rajesh'],
+        vehicles: ['MH12 AB 1234', 'MH12 CD 5678', 'MH12 EF 9012', 'MH14 GH 3456', 'MH12 IJ 7890'],
+        vehicleModels: {
+          'MH12 AB 1234': 'Swift Dzire',
+          'MH12 CD 5678': 'Toyota Innova',
+          'MH12 EF 9012': 'Maruti Ertiga',
+          'MH14 GH 3456': 'Honda City',
+          'MH12 IJ 7890': 'Mahindra Scorpio'
+        },
+        models: ['Swift Dzire', 'Toyota Innova', 'Maruti Ertiga', 'Honda City', 'Mahindra Scorpio'],
+        companies: ['Company A', 'Company B', 'Company C', 'TechCorp India', 'Apex Logistics'],
+        purposes: ['Office visit', 'Airport', 'Client meeting', 'Outstation', 'Site inspection']
+      };
+
+      const state = {
+        apiUrl: '',
+        lists: { ...FALLBACK_LISTS },
+        latestKmByVehicle: {},
+        photoDataUrl: ''
+      };
+
+      function resolveApiUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const queryApi = params.get('api');
+        if (queryApi) {
+          localStorage.setItem(KEYS.API_URL, queryApi);
+          return queryApi;
+        }
+        const saved = localStorage.getItem(KEYS.API_URL);
+        if (saved) return saved;
+        if (DEFAULT_API_URL) return DEFAULT_API_URL;
+        // Auto-detect local live server
+        if (window.location.protocol.startsWith('http') &&
+            (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+          return window.location.origin + '/api';
+        }
+        return '';
+      }
+
+      function setConnBadge(text, ok) {
+        const el = document.getElementById('conn-badge');
+        el.textContent = text;
+        el.className = ok
+          ? 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700'
+          : 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-900/60 text-amber-200 border border-amber-700';
+      }
+
+      function populateSelect(id, items) {
+        const el = document.getElementById(id);
+        const prev = el.value;
+        el.innerHTML = '';
+        items.forEach((v) => {
+          const opt = document.createElement('option');
+          opt.value = v;
+          opt.textContent = v;
+          el.appendChild(opt);
+        });
+        if (prev && items.includes(prev)) el.value = prev;
+      }
+
+      function loadLocalKmMap() {
+        try {
+          return JSON.parse(localStorage.getItem(KEYS.LAST_KM_MAP) || '{}');
+        } catch {
+          return {};
+        }
+      }
+
+      function saveLocalKm(carNumber, endKm) {
+        if (!carNumber || !(endKm > 0)) return;
+        const map = loadLocalKmMap();
+        map[carNumber] = Number(endKm);
+        localStorage.setItem(KEYS.LAST_KM_MAP, JSON.stringify(map));
+        state.latestKmByVehicle[carNumber] = Number(endKm);
+      }
+
+      function syncCarModelAndStartKm() {
+        const car = document.getElementById('d-car-number').value;
+        const model = state.lists.vehicleModels[car] || state.lists.models[0];
+        document.getElementById('d-car-model').value = model;
+        document.getElementById('d-model-label').textContent = model;
+
+        const localMap = loadLocalKmMap();
+        const lastKm = localMap[car] || state.latestKmByVehicle[car] || '';
+        const startInput = document.getElementById('d-start-km');
+        const hint = document.getElementById('d-prefill-hint');
+        if (lastKm) {
+          startInput.value = lastKm;
+          hint.textContent = 'Last meter: ' + lastKm + ' km';
+          hint.classList.remove('hidden');
+        } else {
+          hint.classList.add('hidden');
+        }
+        updateLiveKm();
+      }
+
+      function updateLiveKm() {
+        const sVal = document.getElementById('d-start-km').value;
+        const eVal = document.getElementById('d-end-km').value;
+        const kmEl = document.getElementById('d-live-km');
+        const warnEl = document.getElementById('d-km-warning');
+
+        if (!sVal || !eVal) {
+          kmEl.textContent = '0 km';
+          kmEl.className = 'text-2xl font-extrabold tabular-nums text-slate-300';
+          warnEl.classList.add('hidden');
+          return;
+        }
+
+        const startKm = Number(sVal);
+        const endKm = Number(eVal);
+        const total = endKm - startKm;
+        kmEl.textContent = total + ' km';
+
+        if (startKm <= 0 || endKm <= 0 || total <= 0) {
+          kmEl.className = 'text-2xl font-extrabold tabular-nums text-rose-400';
+          warnEl.className = 'rounded-xl p-3 text-sm font-bold border bg-rose-50 border-rose-300 text-rose-800';
+          warnEl.textContent = '⚠️ Check meter! End km must be greater than Start km.';
+          warnEl.classList.remove('hidden');
+        } else if (total > 300) {
+          kmEl.className = 'text-2xl font-extrabold tabular-nums text-amber-300';
+          warnEl.className = 'rounded-xl p-3 text-sm font-bold border bg-amber-50 border-amber-300 text-amber-900';
+          warnEl.textContent = '⚠️ Long trip (' + total + ' km > 300 km) — Office will double-check.';
+          warnEl.classList.remove('hidden');
+        } else {
+          kmEl.className = 'text-2xl font-extrabold tabular-nums text-emerald-400';
+          warnEl.classList.add('hidden');
+        }
+      }
+
+      function compressImageFile(file) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxSide = 1024;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxSide || h > maxSide) {
+                if (w > h) {
+                  h = Math.round((h * maxSide) / w);
+                  w = maxSide;
+                } else {
+                  w = Math.round((w * maxSide) / h);
+                  h = maxSide;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.72));
+            };
+            img.onerror = () => resolve(String(reader.result || ''));
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function getOfflineQueue() {
+        try {
+          return JSON.parse(localStorage.getItem(KEYS.OFFLINE_QUEUE) || '[]');
+        } catch {
+          return [];
+        }
+      }
+
+      function setOfflineQueue(arr) {
+        localStorage.setItem(KEYS.OFFLINE_QUEUE, JSON.stringify(arr));
+        const banner = document.getElementById('offline-queue-banner');
+        const countEl = document.getElementById('offline-queue-count');
+        countEl.textContent = String(arr.length);
+        if (arr.length > 0) banner.classList.remove('hidden');
+        else banner.classList.add('hidden');
+      }
+
+      async function sendTripToServer(trip) {
+        if (!state.apiUrl) {
+          throw new Error('No office server URL configured');
+        }
+        const res = await fetch(state.apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'submitTrip', trip })
+        });
+        const data = await res.json();
+        if (!data || !data.ok) {
+          throw new Error((data && data.error) || 'Failed to save trip');
+        }
+        return data.trip;
+      }
+
+      async function flushOfflineQueue() {
+        const queue = getOfflineQueue();
+        if (queue.length === 0 || !state.apiUrl) return;
+        const remaining = [];
+        for (const item of queue) {
+          try {
+            await sendTripToServer(item);
+          } catch {
+            remaining.push(item);
+          }
+        }
+        setOfflineQueue(remaining);
+        if (remaining.length === 0) {
+          setConnBadge('Online • Synced', true);
+        }
+      }
+
+      function validateForm(t) {
+        const errs = [];
+        if (!t.date) errs.push('Select trip date.');
+        if (!t.startTime) errs.push('Enter start time.');
+        if (!t.endTime) errs.push('Enter end time.');
+        if (!t.driverName) errs.push('Select your name.');
+        if (!t.carNumber) errs.push('Select car number.');
+        if (!t.company) errs.push('Select company.');
+        if (!t.passenger) errs.push('Enter passenger / sir name.');
+        if (!t.pickupLocation) errs.push('Enter pickup location.');
+        if (!t.dropLocation) errs.push('Enter drop location.');
+        if (!(t.startKm > 0)) errs.push('Start km must be greater than 0.');
+        if (!(t.endKm > 0)) errs.push('End km must be greater than 0.');
+        return errs;
+      }
+
+      function calcDiffMins(startStr, endStr) {
+        if (!startStr || !endStr) return null;
+        const m1 = String(startStr).match(/^(\d{1,2}):(\d{2})/);
+        const m2 = String(endStr).match(/^(\d{1,2}):(\d{2})/);
+        if (!m1 || !m2) return null;
+        const t1 = Number(m1[1]) * 60 + Number(m1[2]);
+        let t2 = Number(m2[1]) * 60 + Number(m2[2]);
+        if (t2 < t1) t2 += 24 * 60;
+        return t2 - t1;
+      }
+
+      function formatDuration(mins) {
+        if (mins === null || mins === undefined || isNaN(mins)) return '—';
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return (h > 0 ? h + 'h ' : '') + m + 'm';
+      }
+
+      function updateLiveTiming() {
+        const leaveHome = document.getElementById('d-leave-home-time').value;
+        const startT = document.getElementById('d-start-time').value;
+        const endT = document.getElementById('d-end-time').value;
+        const returnHome = document.getElementById('d-return-home-time').value;
+
+        const tripMins = calcDiffMins(startT, endT);
+        const dutyMins = calcDiffMins(leaveHome, returnHome);
+        const transitMins = (tripMins !== null && dutyMins !== null) ? Math.max(0, dutyMins - tripMins) : null;
+
+        document.getElementById('d-live-trip-dur').textContent = formatDuration(tripMins);
+        document.getElementById('d-live-duty-dur').textContent = formatDuration(dutyMins);
+        document.getElementById('d-live-transit-dur').textContent = formatDuration(transitMins);
+      }
+
+      async function handleSubmit(e) {
+        e.preventDefault();
+        const errBox = document.getElementById('d-error-box');
+        errBox.classList.add('hidden');
+
+        const trip = {
+          date: document.getElementById('d-date').value,
+          leaveHomeTime: document.getElementById('d-leave-home-time').value,
+          startTime: document.getElementById('d-start-time').value,
+          endTime: document.getElementById('d-end-time').value,
+          returnHomeTime: document.getElementById('d-return-home-time').value,
+          driverName: document.getElementById('d-driver').value,
+          carNumber: document.getElementById('d-car-number').value,
+          carModel: document.getElementById('d-car-model').value,
+          company: document.getElementById('d-company').value,
+          passenger: document.getElementById('d-passenger').value.trim(),
+          pickupLocation: document.getElementById('d-pickup').value.trim(),
+          dropLocation: document.getElementById('d-drop').value.trim(),
+          startKm: Number(document.getElementById('d-start-km').value),
+          endKm: Number(document.getElementById('d-end-km').value),
+          purpose: document.getElementById('d-purpose').value,
+          photoProof: state.photoDataUrl || document.getElementById('d-photo-url').value.trim(),
+          remarks: document.getElementById('d-remarks').value.trim()
+        };
+
+        const errs = validateForm(trip);
+        if (errs.length > 0) {
+          errBox.innerHTML = errs.map((m) => '<div>• ' + m + '</div>').join('');
+          errBox.classList.remove('hidden');
+          errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+        localStorage.setItem(KEYS.LAST_DRIVER, trip.driverName);
+        localStorage.setItem(KEYS.LAST_CAR, trip.carNumber);
+        if (trip.endKm > 0) saveLocalKm(trip.carNumber, trip.endKm);
+
+        const btn = document.getElementById('d-submit-btn');
+        btn.disabled = true;
+        btn.textContent = 'Saving Trip...';
+
+        let savedTrip = null;
+        let syncedOnline = false;
+        try {
+          savedTrip = await sendTripToServer(trip);
+          syncedOnline = true;
+          setConnBadge('Online • Synced', true);
+        } catch {
+          const q = getOfflineQueue();
+          q.push(trip);
+          setOfflineQueue(q);
+          setConnBadge('Offline • Saved on phone', false);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '✅ SUBMIT TRIP';
+        }
+
+        const totalKm = trip.endKm - trip.startKm;
+        document.getElementById('driver-form').classList.add('hidden');
+        document.getElementById('success-screen').classList.remove('hidden');
+        document.getElementById('success-detail').textContent =
+          (savedTrip ? savedTrip.tripId + ' • ' : '') +
+          trip.pickupLocation + ' → ' + trip.dropLocation + ' (' + totalKm + ' km)';
+        document.getElementById('success-sync-note').textContent = syncedOnline
+          ? 'Sent directly to Office Dispatch Ledger.'
+          : 'No internet right now — saved safely on phone. Tap "Sync Now" when online.';
+      }
+
+      function startNextTrip() {
+        document.getElementById('success-screen').classList.add('hidden');
+        document.getElementById('driver-form').classList.remove('hidden');
+        document.getElementById('d-passenger').value = '';
+        document.getElementById('d-pickup').value = '';
+        document.getElementById('d-drop').value = '';
+        document.getElementById('d-end-km').value = '';
+        document.getElementById('d-remarks').value = '';
+        document.getElementById('d-return-home-time').value = '';
+        clearPhoto();
+        syncCarModelAndStartKm();
+        updateLiveTiming();
+      }
+
+      function clearPhoto() {
+        state.photoDataUrl = '';
+        document.getElementById('d-photo-file').value = '';
+        document.getElementById('d-photo-url').value = '';
+        document.getElementById('d-photo-preview').classList.add('hidden');
+      }
+
+      function toggleModelEdit() {
+        document.getElementById('d-model-select-wrap').classList.toggle('hidden');
+      }
+
+      function setTimeNow(inputId) {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const el = document.getElementById(inputId);
+        if (el) {
+          el.value = hh + ':' + mm;
+          updateLiveTiming();
+        }
+      }
+
+      function setEndTimeNow() {
+        setTimeNow('d-end-time');
+      }
+
+      async function loadDriverConfig() {
+        if (!state.apiUrl) {
+          setConnBadge('Offline Mode', false);
+          return;
+        }
+        try {
+          const sep = state.apiUrl.includes('?') ? '&' : '?';
+          const res = await fetch(state.apiUrl + sep + 'action=driverConfig');
+          const data = await res.json();
+          if (data && data.ok && data.lists) {
+            state.lists = data.lists;
+            state.latestKmByVehicle = data.latestKmByVehicle || {};
+            applyListsToDropdowns();
+            syncCarModelAndStartKm();
+            setConnBadge('Online • Ready', true);
+            await flushOfflineQueue();
+          } else {
+            setConnBadge('Offline Mode', false);
+          }
+        } catch {
+          setConnBadge('Offline Mode', false);
+        }
+      }
+
+      function applyListsToDropdowns() {
+        populateSelect('d-driver', state.lists.drivers);
+        populateSelect('d-car-number', state.lists.vehicles);
+        populateSelect('d-car-model', state.lists.models);
+        populateSelect('d-company', state.lists.companies);
+        populateSelect('d-purpose', state.lists.purposes);
+
+        const lastDriver = localStorage.getItem(KEYS.LAST_DRIVER);
+        const lastCar = localStorage.getItem(KEYS.LAST_CAR);
+        if (lastDriver && state.lists.drivers.includes(lastDriver)) {
+          document.getElementById('d-driver').value = lastDriver;
+        }
+        if (lastCar && state.lists.vehicles.includes(lastCar)) {
+          document.getElementById('d-car-number').value = lastCar;
+        }
+      }
+
+      function init() {
+        state.apiUrl = resolveApiUrl();
+        applyListsToDropdowns();
+        document.getElementById('d-date').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('d-leave-home-time').value = '08:30';
+        document.getElementById('d-start-time').value = '09:00';
+        setEndTimeNow();
+        updateLiveTiming();
+        syncCarModelAndStartKm();
+        setOfflineQueue(getOfflineQueue());
+
+        ['d-leave-home-time', 'd-start-time', 'd-end-time', 'd-return-home-time'].forEach((id) => {
+          const el = document.getElementById(id);
+          el.addEventListener('input', updateLiveTiming);
+          el.addEventListener('change', updateLiveTiming);
+        });
+        document.getElementById('d-car-number').addEventListener('change', syncCarModelAndStartKm);
+        document.getElementById('d-car-model').addEventListener('change', (ev) => {
+          document.getElementById('d-model-label').textContent = ev.target.value;
+        });
+        document.getElementById('d-start-km').addEventListener('input', updateLiveKm);
+        document.getElementById('d-end-km').addEventListener('input', updateLiveKm);
+        document.getElementById('d-photo-file').addEventListener('change', async (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          state.photoDataUrl = await compressImageFile(file);
+          document.getElementById('d-photo-img').src = state.photoDataUrl;
+          document.getElementById('d-photo-preview').classList.remove('hidden');
+        });
+        document.getElementById('driver-form').addEventListener('submit', handleSubmit);
+
+        window.addEventListener('online', flushOfflineQueue);
+        loadDriverConfig();
+      }
+
+      window.DriverApp = {
+        getState: () => state,
+        startNextTrip,
+        clearPhoto,
+        toggleModelEdit,
+        setTimeNow,
+        setEndTimeNow,
+        calcDiffMins,
+        updateLiveTiming,
+        flushOfflineQueue,
+        validateForm
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>

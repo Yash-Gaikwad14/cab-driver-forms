@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FleetLedger Office — Staff Dispatch &amp; Billing Desk</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; color: #0f172a; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- =====================================================================
+       STAFF PIN LOGIN SCREEN
+       ===================================================================== -->
+  <section id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-slate-900">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg">
+          FL
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold text-slate-900">Office Staff Dispatch Login</h1>
+          <p class="text-xs text-slate-500">Restricted to Cab Office Staff &amp; Billing Team</p>
+        </div>
+      </div>
+
+      <form id="staff-login-form" class="space-y-4">
+        <div>
+          <label for="login-pin" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+            Staff PIN
+          </label>
+          <input
+            id="login-pin"
+            type="password"
+            inputmode="numeric"
+            placeholder="Enter Staff PIN (default: 1234)"
+            required
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-bold tracking-widest focus:ring-2 focus:ring-indigo-500 outline-none"
+          />
+        </div>
+
+        <div>
+          <label for="login-api-url" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+            Google Apps Script Web App URL <span class="font-normal text-slate-400">(or local server)</span>
+          </label>
+          <input
+            id="login-api-url"
+            type="url"
+            placeholder="Leave blank for Demo Mode or paste /exec URL"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+          />
+        </div>
+
+        <div id="login-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold px-3.5 py-2.5"></div>
+
+        <button
+          id="login-submit-btn"
+          type="submit"
+          class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow transition"
+        >
+          Unlock Office Dashboard
+        </button>
+      </form>
+
+      <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3 leading-relaxed">
+        <strong>100% Free &amp; Secure:</strong> Drivers only see <code>driver.html</code> and cannot open billing, rates, or approvals without this Staff PIN (editable in Google Sheet <code>Rate Card &amp; Lists</code>).
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       OFFICE DASHBOARD SHELL (HIDDEN UNTIL UNLOCKED)
+       ===================================================================== -->
+  <div id="office-shell" class="hidden flex-1 flex flex-col">
+
+    <!-- Top Header -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md border-b border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-500 flex items-center justify-center font-extrabold text-base">FL</div>
+          <div>
+            <h1 class="text-base font-bold leading-tight">FleetLedger Office Desk</h1>
+            <p class="text-[11px] text-slate-400">Audit, Dispatch &amp; Month-End Billing</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="office-conn-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Connected
+          </span>
+          <button type="button" onclick="OfficeApp.copyDriverLink()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+            Copy Driver WhatsApp Link
+          </button>
+          <button type="button" onclick="OfficeApp.openListsModal()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 transition">
+            ⚙️ Edit Form Lists
+          </button>
+          <button type="button" onclick="OfficeApp.refreshFromServer()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition">
+            Refresh Live
+          </button>
+          <button type="button" onclick="OfficeApp.openSetupModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Free Hosting Guide
+          </button>
+          <button type="button" onclick="OfficeApp.lockDashboard()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800 transition">
+            Lock
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Trips</div>
+          <div id="kpi-total-trips" class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">0</div>
+          <div id="kpi-total-sub" class="text-xs text-slate-500 mt-1">All fleet logs</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-amber-600">Pending Audits</div>
+          <div id="kpi-pending-audits" class="text-2xl font-extrabold text-amber-600 mt-1 tabular-nums">0</div>
+          <div id="kpi-flagged-sub" class="text-xs text-slate-500 mt-1">Awaiting office approval</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Approved Total km</div>
+          <div id="kpi-approved-km" class="text-2xl font-extrabold text-indigo-600 mt-1 tabular-nums">0 km</div>
+          <div class="text-xs text-slate-500 mt-1">Verified billable distance</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-emerald-600">Verified Billable Revenue</div>
+          <div id="kpi-revenue" class="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">₹0.00</div>
+          <div class="text-xs text-slate-500 mt-1">Approved trips only</div>
+        </div>
+      </div>
+
+      <!-- Filter & Export Bar -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label for="filter-company" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Company / Client</label>
+            <select id="filter-company" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white"></select>
+          </div>
+          <div>
+            <label for="filter-driver" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Driver</label>
+            <select id="filter-driver" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white"></select>
+          </div>
+          <div>
+            <label for="filter-status" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Approval Status</label>
+            <select id="filter-status" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white">
+              <option value="All">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Approved">Approved</option>
+              <option value="Flagged">Flagged</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-date-from" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Date From</label>
+            <input id="filter-date-from" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+          </div>
+          <div>
+            <label for="filter-date-to" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Date To</label>
+            <input id="filter-date-to" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+          </div>
+          <div class="flex gap-2">
+            <input id="filter-search" type="search" placeholder="Search ID, officer..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+            <button type="button" onclick="OfficeApp.resetFilters()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div class="text-xs text-slate-500">
+            Driver Form URL: <a id="driver-link-preview" href="driver.html" target="_blank" class="font-semibold text-indigo-600 hover:underline">driver.html</a>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="OfficeApp.exportCSV()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              Export CSV
+            </button>
+            <button type="button" onclick="OfficeApp.copyTSV()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-300">
+              Copy for Sheets (TSV)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audit & Approval Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Trip Audit &amp; Approval Ledger</h2>
+            <p class="text-xs text-slate-500">Verify odometer continuity, inspect photo proofs, and approve trips for month-end billing.</p>
+          </div>
+          <span id="table-count-badge" class="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">0 trips</span>
+        </div>
+
+        <div class="overflow-x-auto scrollbar-thin">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                <th class="py-3 px-4 font-bold">Trip / Date</th>
+                <th class="py-3 px-4 font-bold">Driver &amp; Vehicle</th>
+                <th class="py-3 px-4 font-bold">Client &amp; Route</th>
+                <th class="py-3 px-4 font-bold text-right">Odometer</th>
+                <th class="py-3 px-4 font-bold">Audit Flag</th>
+                <th class="py-3 px-4 font-bold text-right">Amount</th>
+                <th class="py-3 px-4 font-bold">Status</th>
+                <th class="py-3 px-4 font-bold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="trip-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Side-by-Side: Rate Card Manager & Month-End Billing -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Rate Card Manager</h3>
+              <p class="text-xs text-slate-500">Edit ₹/km rates; totals recalculate live.</p>
+            </div>
+            <button type="button" onclick="OfficeApp.syncRatesToServer()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+              Save Rates
+            </button>
+          </div>
+          <div id="rate-card-list" class="space-y-2.5"></div>
+          <div class="mt-4 pt-3 border-t border-slate-200">
+            <button type="button" onclick="OfficeApp.openListsModal()" class="w-full py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition">
+              ⚙️ Edit Driver Form Dropdowns (Drivers / Cars / Companies)
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 mb-1">Month-End Billing Summary (Approved Trips Only)</h3>
+            <p class="text-xs text-slate-500 mb-3">Pending and Flagged trips are excluded from billing totals.</p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] uppercase">
+                    <th class="py-2.5 px-3 font-bold">Company / Client</th>
+                    <th class="py-2.5 px-3 font-bold text-right">Approved Trips</th>
+                    <th class="py-2.5 px-3 font-bold text-right">Approved km</th>
+                    <th class="py-2.5 px-3 font-bold text-right">Billable Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="billing-summary-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Driver Utilization &amp; Home-to-Home Timing (Approved Trips)</h4>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] uppercase">
+                    <th class="py-2 px-3 font-bold">Driver</th>
+                    <th class="py-2 px-3 font-bold text-right">Trips</th>
+                    <th class="py-2 px-3 font-bold text-right">Total km</th>
+                    <th class="py-2 px-3 font-bold text-right">Trip Time</th>
+                    <th class="py-2 px-3 font-bold text-right">Duty (Home-Home)</th>
+                    <th class="py-2 px-3 font-bold text-right">Transit Diff</th>
+                    <th class="py-2 px-3 font-bold text-right">Revenue (₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="driver-util-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Staff Timing Edit Modal -->
+  <div id="timing-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">⏱️ Change Trip &amp; Home Timing</h3>
+          <p id="timing-modal-subtitle" class="text-xs text-slate-300"></p>
+        </div>
+        <button type="button" onclick="OfficeApp.closeTimingModal()" class="text-slate-300 hover:text-white text-lg font-bold px-2">&times;</button>
+      </div>
+      <form id="timing-edit-form" class="p-5 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="tm-leave-home" class="block text-xs font-bold text-slate-700 mb-1">1. Left Home</label>
+            <input id="tm-leave-home" type="time" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="tm-start" class="block text-xs font-bold text-slate-700 mb-1">2. Pickup Time *</label>
+            <input id="tm-start" type="time" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="tm-end" class="block text-xs font-bold text-slate-700 mb-1">3. Drop Time *</label>
+            <input id="tm-end" type="time" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="tm-return-home" class="block text-xs font-bold text-slate-700 mb-1">4. Back Home</label>
+            <input id="tm-return-home" type="time" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
+          <div>
+            <div class="text-[10px] font-semibold uppercase text-slate-500">With Passenger</div>
+            <div id="tm-trip-dur" class="text-sm font-extrabold text-indigo-700 tabular-nums mt-0.5">—</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-semibold uppercase text-slate-500">Home to Home</div>
+            <div id="tm-duty-dur" class="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">—</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-semibold uppercase text-slate-500">Empty Travel</div>
+            <div id="tm-transit-dur" class="text-sm font-extrabold text-amber-700 tabular-nums mt-0.5">—</div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="OfficeApp.closeTimingModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow">
+            Save Timing
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Photo Proof Modal -->
+  <div id="photo-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Trip Photo Proof</h3>
+          <p id="photo-modal-subtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" onclick="OfficeApp.closePhotoModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">&times;</button>
+      </div>
+      <div class="p-5 bg-slate-50 flex flex-col items-center justify-center min-h-[220px]">
+        <img id="photo-modal-img" src="" alt="Trip proof" class="hidden max-h-80 rounded-xl border border-slate-200 shadow-sm bg-white" />
+        <div id="photo-modal-empty" class="hidden text-center text-sm text-slate-500 py-8">
+          No photo proof uploaded for this trip.
+        </div>
+        <a id="photo-modal-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden mt-3 text-xs font-semibold text-indigo-600 hover:underline">
+          Open original Google Drive / Image link &rarr;
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Form Lists Manager Modal (Edit Drivers, Cars, Companies, Purposes) -->
+  <div id="lists-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">⚙️ Edit Driver Form Dropdown Lists</h3>
+          <p class="text-xs text-slate-300">Add or remove Drivers, Cars, Companies, and Purposes — updates driver.html &amp; Google Sheets automatically</p>
+        </div>
+        <button type="button" onclick="OfficeApp.closeListsModal()" class="text-slate-300 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Drivers -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Drivers</div>
+          <div id="lm-drivers-list" class="flex flex-wrap gap-1.5"></div>
+          <div class="flex gap-2 pt-1">
+            <input id="lm-new-driver" type="text" placeholder="Add driver name (e.g., Amit)" class="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="OfficeApp.addListItem('drivers')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Add</button>
+          </div>
+        </div>
+
+        <!-- Companies -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Companies / Clients</div>
+          <div id="lm-companies-list" class="flex flex-wrap gap-1.5"></div>
+          <div class="flex gap-2 pt-1">
+            <input id="lm-new-company" type="text" placeholder="Add company (e.g., Tata Motors)" class="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="OfficeApp.addListItem('companies')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Add</button>
+          </div>
+        </div>
+
+        <!-- Fleet Vehicles + Model Mapping -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5 md:col-span-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Fleet Cars &amp; Auto-Mapped Model</div>
+          <div id="lm-vehicles-list" class="flex flex-wrap gap-1.5"></div>
+          <div class="flex flex-col sm:flex-row gap-2 pt-1">
+            <input id="lm-new-car-number" type="text" placeholder="Car Number (e.g., MH12 XY 9999)" class="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+            <select id="lm-new-car-model" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold outline-none"></select>
+            <button type="button" onclick="OfficeApp.addListItem('vehicles')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Add Car</button>
+          </div>
+        </div>
+
+        <!-- Trip Purposes -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5 md:col-span-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Trip Purposes</div>
+          <div id="lm-purposes-list" class="flex flex-wrap gap-1.5"></div>
+          <div class="flex gap-2 pt-1">
+            <input id="lm-new-purpose" type="text" placeholder="Add purpose (e.g., VIP Pickup)" class="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="OfficeApp.addListItem('purposes')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <span class="text-[11px] text-slate-500">Tip: Drivers see updated lists automatically next time they open or refresh the Driver Form.</span>
+        <div class="flex gap-2">
+          <button type="button" onclick="OfficeApp.closeListsModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+            Cancel
+          </button>
+          <button type="button" onclick="OfficeApp.saveListsToServer()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">
+            Save Form Lists
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 100% Free Hosting & Setup Guide Modal -->
+  <div id="setup-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">100% Free Live Sharing &amp; Google Sheets Setup</h3>
+          <p class="text-xs text-slate-300">Zero API bills • Zero monthly hosting cost</p>
+        </div>
+        <button type="button" onclick="OfficeApp.closeSetupModal()" class="text-slate-300 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+          <strong>Zero Cost Architecture:</strong> Google Sheets + Apps Script + Google Drive (15 GB free) + GitHub Pages / Netlify Drop (free static hosting). No paid APIs!
+        </div>
+        <ol class="list-decimal pl-5 space-y-2">
+          <li>Create a Google Sheet &rarr; <strong>Extensions &rarr; Apps Script</strong> &rarr; paste <code>Code.gs</code> &rarr; run <code>setupFormAndSheet</code>.</li>
+          <li>In <code>Rate Card &amp; Lists</code> cell <code>J5</code>, set your private <strong>Staff PIN</strong> (default <code>1234</code>).</li>
+          <li>Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (<em>Execute as: Me</em>, <em>Who has access: Anyone</em>) and copy the <code>/exec</code> URL.</li>
+          <li>Host <code>driver.html</code> and <code>office.html</code> for free on <strong>GitHub Pages</strong> or <strong>Netlify Drop</strong> (just drag-and-drop the folder).</li>
+          <li>Log into <code>office.html</code> with your <code>/exec</code> URL &amp; Staff PIN, then click <strong>Copy Driver WhatsApp Link</strong> and send that link to your drivers!</li>
+        </ol>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button type="button" onclick="OfficeApp.closeSetupModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const KEYS = {
+        API_URL: 'fleet_office_api_url_v1',
+        PIN: 'fleet_office_pin_v1',
+        DEMO_TRIPS: 'fleet_office_demo_trips_v1',
+        DEMO_RATES: 'fleet_office_demo_rates_v1',
+        DEMO_LISTS: 'fleet_office_demo_lists_v1'
+      };
+
+      const HIGH_KM_THRESHOLD = 300;
+
+      const DEFAULT_RATES = {
+        'Swift Dzire': 14,
+        'Toyota Innova': 18,
+        'Maruti Ertiga': 16,
+        'Honda City': 15,
+        'Mahindra Scorpio': 19
+      };
+
+      const DEFAULT_LISTS = {
+        drivers: ['Ramesh', 'Suresh', 'Mahesh', 'Vikram', 'Rajesh'],
+        vehicles: ['MH12 AB 1234', 'MH12 CD 5678', 'MH12 EF 9012', 'MH14 GH 3456', 'MH12 IJ 7890'],
+        vehicleModels: {
+          'MH12 AB 1234': 'Swift Dzire',
+          'MH12 CD 5678': 'Toyota Innova',
+          'MH12 EF 9012': 'Maruti Ertiga',
+          'MH14 GH 3456': 'Honda City',
+          'MH12 IJ 7890': 'Mahindra Scorpio'
+        },
+        companies: ['Company A', 'Company B', 'Company C', 'TechCorp India', 'Apex Logistics'],
+        purposes: ['Office visit', 'Airport', 'Client meeting', 'Outstation', 'Site inspection']
+      };
+
+      function makeSvgProof(title, subtitle, reading) {
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240" viewBox="0 0 420 240">' +
+          '<rect width="420" height="240" rx="16" fill="#0f172a"/>' +
+          '<rect x="18" y="18" width="384" height="204" rx="12" fill="#1e293b" stroke="#334155"/>' +
+          '<text x="36" y="54" fill="#94a3b8" font-family="Arial" font-size="13" font-weight="bold">' + title + '</text>' +
+          '<text x="36" y="78" fill="#cbd5e1" font-family="Arial" font-size="12">' + subtitle + '</text>' +
+          '<rect x="36" y="102" width="348" height="72" rx="10" fill="#020617" stroke="#475569"/>' +
+          '<text x="210" y="148" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="30" font-weight="bold">' + reading + '</text>' +
+          '<text x="36" y="202" fill="#64748b" font-family="Arial" font-size="11">Verified Digital Trip Attachment</text>' +
+          '</svg>';
+        return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+      }
+
+      const SAMPLE_TRIPS = [
+        {
+          tripId: 'TRP-2026-001', date: '2026-11-03',
+          leaveHomeTime: '08:50', startTime: '09:30', endTime: '11:45', returnHomeTime: '12:25',
+          driverName: 'Ramesh', carNumber: 'MH12 AB 1234', carModel: 'Swift Dzire',
+          company: 'Company A', passenger: 'Mr. Sharma',
+          pickupLocation: 'Company gate', dropLocation: 'Airport',
+          startKm: 45200, endKm: 45265, purpose: 'Airport',
+          photoProof: makeSvgProof('ODOMETER PROOF — MH12 AB 1234', '03-Nov-2026 • Airport Drop', '045265 km'),
+          remarks: 'Airport pickup lane parking ₹120', approvalStatus: 'Approved'
+        },
+        {
+          tripId: 'TRP-2026-002', date: '2026-11-04',
+          leaveHomeTime: '07:30', startTime: '08:15', endTime: '19:30', returnHomeTime: '20:30',
+          driverName: 'Suresh', carNumber: 'MH12 CD 5678', carModel: 'Toyota Innova',
+          company: 'Company B', passenger: 'Ms. Deshmukh',
+          pickupLocation: 'Hinjewadi Phase 2', dropLocation: 'Mumbai BKC',
+          startKm: 61400, endKm: 61742, purpose: 'Outstation',
+          photoProof: makeSvgProof('EXPRESSWAY TOLL RECEIPT', '04-Nov-2026 • Pune-Mumbai', '342 km | ₹650 Toll'),
+          remarks: 'Mumbai Expressway toll ₹650; waiting 2 hrs', approvalStatus: 'Pending'
+        },
+        {
+          tripId: 'TRP-2026-003', date: '2026-11-05',
+          leaveHomeTime: '13:30', startTime: '14:00', endTime: '15:10', returnHomeTime: '15:45',
+          driverName: 'Mahesh', carNumber: 'MH12 EF 9012', carModel: 'Maruti Ertiga',
+          company: 'Company A', passenger: 'Mr. Kulkarni',
+          pickupLocation: 'Corporate Park', dropLocation: 'Chakan MIDC',
+          startKm: 28900, endKm: 28850, purpose: 'Site inspection',
+          photoProof: '', remarks: 'End km lower than start km — verify odometer', approvalStatus: 'Pending'
+        },
+        {
+          tripId: 'TRP-2026-004', date: '2026-11-06',
+          leaveHomeTime: '09:30', startTime: '10:00', endTime: '12:30', returnHomeTime: '13:05',
+          driverName: 'Vikram', carNumber: 'MH14 GH 3456', carModel: 'Honda City',
+          company: 'TechCorp India', passenger: 'Mrs. Nair',
+          pickupLocation: 'Baner Office', dropLocation: 'Magarpatta City',
+          startKm: 19320, endKm: 19362, purpose: 'Client meeting',
+          photoProof: makeSvgProof('ODOMETER PROOF — MH14 GH 3456', '06-Nov-2026 • Client Meeting', '019362 km'),
+          remarks: 'Client gate pass verified', approvalStatus: 'Approved'
+        },
+        {
+          tripId: 'TRP-2026-005', date: '2026-11-08',
+          leaveHomeTime: '07:00', startTime: '07:45', endTime: '10:00', returnHomeTime: '10:40',
+          driverName: 'Ramesh', carNumber: 'MH12 AB 1234', carModel: 'Swift Dzire',
+          company: 'Company A', passenger: 'Mr. Sharma',
+          pickupLocation: 'Airport', dropLocation: 'Company gate',
+          startKm: 45265, endKm: 45331, purpose: 'Airport',
+          photoProof: makeSvgProof('ODOMETER PROOF — MH12 AB 1234', '08-Nov-2026 • Return Pickup', '045331 km'),
+          remarks: 'Flight delayed 30 mins', approvalStatus: 'Approved'
+        },
+        {
+          tripId: 'TRP-2026-006', date: '2026-11-12',
+          leaveHomeTime: '10:15', startTime: '11:00', endTime: '16:40', returnHomeTime: '17:30',
+          driverName: 'Rajesh', carNumber: 'MH12 IJ 7890', carModel: 'Mahindra Scorpio',
+          company: 'Apex Logistics', passenger: 'Mr. Verma',
+          pickupLocation: 'Headquarters', dropLocation: 'Ranjangaon Plant',
+          startKm: 53100, endKm: 53218, purpose: 'Site inspection',
+          photoProof: '', remarks: 'Plant security check-in', approvalStatus: 'Pending'
+        },
+        {
+          tripId: 'TRP-2026-007', date: '2026-11-15',
+          leaveHomeTime: '08:30', startTime: '09:00', endTime: '11:15', returnHomeTime: '11:50',
+          driverName: 'Suresh', carNumber: 'MH12 CD 5678', carModel: 'Toyota Innova',
+          company: 'Company B', passenger: 'Mr. Mehta',
+          pickupLocation: 'Hotel Marriott', dropLocation: 'EON IT Park',
+          startKm: 61742, endKm: 61770, purpose: 'Office visit',
+          photoProof: '', remarks: 'Flagged for missing toll receipt', approvalStatus: 'Flagged'
+        }
+      ];
+
+      const state = {
+        apiUrl: '',
+        pin: '',
+        unlocked: false,
+        editingTimingTripId: '',
+        trips: [],
+        rateCard: { ...DEFAULT_RATES },
+        lists: { ...DEFAULT_LISTS }
+      };
+
+      function detectDefaultApiUrl() {
+        const saved = localStorage.getItem(KEYS.API_URL);
+        if (saved) return saved;
+        if (window.location.protocol.startsWith('http') &&
+            (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+          return window.location.origin + '/api';
+        }
+        return '';
+      }
+
+      function computeTripMetrics(trip, rateCard) {
+        const startKm = Number(trip.startKm) || 0;
+        const endKm = Number(trip.endKm) || 0;
+        const totalKm = endKm - startKm;
+        const ratePerKm = Number((rateCard || state.rateCard)[trip.carModel]) || 0;
+        const tripAmount = totalKm > 0 ? totalKm * ratePerKm : 0;
+
+        let auditFlag = '✅ Normal';
+        let flagType = 'normal';
+        if (totalKm <= 0) {
+          auditFlag = '⚠️ Invalid km';
+          flagType = 'invalid';
+        } else if (totalKm > HIGH_KM_THRESHOLD) {
+          auditFlag = '⚠️ High km (>300)';
+          flagType = 'high';
+        }
+        return { totalKm, ratePerKm, tripAmount, auditFlag, flagType };
+      }
+
+      function computeOdometerGaps(trips) {
+        const prevEndByCar = {};
+        const gaps = {};
+        trips.forEach((t) => {
+          const prev = prevEndByCar[t.carNumber];
+          if (prev !== undefined && Number(t.startKm) !== prev) {
+            gaps[t.tripId] = Number(t.startKm) - prev;
+          }
+          if (Number(t.endKm) > 0) {
+            prevEndByCar[t.carNumber] = Number(t.endKm);
+          }
+        });
+        return gaps;
+      }
+
+      function formatDisplayDate(isoDate) {
+        if (!isoDate) return '—';
+        const parts = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (!parts) return String(isoDate);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return parts[3] + '-' + (months[Number(parts[2]) - 1] || parts[2]) + '-' + parts[1];
+      }
+
+      function formatDisplayTime(hhmm) {
+        if (!hhmm) return '';
+        const m = String(hhmm).match(/^(\d{1,2}):(\d{2})/);
+        if (!m) return String(hhmm);
+        let h = Number(m[1]);
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        return (h < 10 ? '0' : '') + h + ':' + m[2] + ' ' + ampm;
+      }
+
+      function calcDiffMins(startStr, endStr) {
+        if (!startStr || !endStr) return null;
+        const m1 = String(startStr).match(/^(\d{1,2}):(\d{2})/);
+        const m2 = String(endStr).match(/^(\d{1,2}):(\d{2})/);
+        if (!m1 || !m2) return null;
+        const t1 = Number(m1[1]) * 60 + Number(m1[2]);
+        let t2 = Number(m2[1]) * 60 + Number(m2[2]);
+        if (t2 < t1) t2 += 24 * 60;
+        return t2 - t1;
+      }
+
+      function formatDuration(mins) {
+        if (mins === null || mins === undefined || isNaN(mins)) return '—';
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return (h > 0 ? h + 'h ' : '') + m + 'm';
+      }
+
+      function computeTimingMetrics(trip) {
+        const tripMins = calcDiffMins(trip.startTime, trip.endTime);
+        const dutyMins = calcDiffMins(trip.leaveHomeTime, trip.returnHomeTime);
+        const transitMins = (tripMins !== null && dutyMins !== null) ? Math.max(0, dutyMins - tripMins) : null;
+        return { tripMins, dutyMins, transitMins };
+      }
+
+      function formatCurrency(val) {
+        return '₹' + Number(val || 0).toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function readFilterValues() {
+        return {
+          company: document.getElementById('filter-company').value || 'All',
+          driver: document.getElementById('filter-driver').value || 'All',
+          status: document.getElementById('filter-status').value || 'All',
+          dateFrom: document.getElementById('filter-date-from').value || '',
+          dateTo: document.getElementById('filter-date-to').value || '',
+          search: document.getElementById('filter-search').value || ''
+        };
+      }
+
+      function filterTrips(trips, filters) {
+        const f = filters || readFilterValues();
+        const q = (f.search || '').trim().toLowerCase();
+        return trips.filter((t) => {
+          if (f.company !== 'All' && t.company !== f.company) return false;
+          if (f.driver !== 'All' && t.driverName !== f.driver) return false;
+          if (f.status !== 'All' && t.approvalStatus !== f.status) return false;
+          if (f.dateFrom && t.date < f.dateFrom) return false;
+          if (f.dateTo && t.date > f.dateTo) return false;
+          if (q) {
+            const hay = [t.tripId, t.driverName, t.carNumber, t.company, t.passenger, t.pickupLocation, t.dropLocation, t.remarks].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function computeSummary(trips, rateCard) {
+        let totalTrips = trips.length;
+        let pendingAudits = 0;
+        let flaggedCount = 0;
+        let approvedKm = 0;
+        let billableRevenue = 0;
+        const companyBilling = {};
+        const driverUtil = {};
+
+        trips.forEach((t) => {
+          const m = computeTripMetrics(t, rateCard);
+          if (t.approvalStatus === 'Pending') pendingAudits++;
+          if (t.approvalStatus === 'Flagged') flaggedCount++;
+          if (t.approvalStatus === 'Approved') {
+            approvedKm += Math.max(0, m.totalKm);
+            billableRevenue += m.tripAmount;
+
+            if (!companyBilling[t.company]) companyBilling[t.company] = { company: t.company, trips: 0, km: 0, amount: 0 };
+            companyBilling[t.company].trips += 1;
+            companyBilling[t.company].km += Math.max(0, m.totalKm);
+            companyBilling[t.company].amount += m.tripAmount;
+
+            if (!driverUtil[t.driverName]) driverUtil[t.driverName] = { driver: t.driverName, trips: 0, km: 0, amount: 0, tripMins: 0, dutyMins: 0, transitMins: 0 };
+            driverUtil[t.driverName].trips += 1;
+            driverUtil[t.driverName].km += Math.max(0, m.totalKm);
+            driverUtil[t.driverName].amount += m.tripAmount;
+            const tm = computeTimingMetrics(t);
+            if (tm.tripMins !== null) driverUtil[t.driverName].tripMins += tm.tripMins;
+            if (tm.dutyMins !== null) driverUtil[t.driverName].dutyMins += tm.dutyMins;
+            if (tm.transitMins !== null) driverUtil[t.driverName].transitMins += tm.transitMins;
+          }
+        });
+
+        return {
+          totalTrips,
+          pendingAudits,
+          flaggedCount,
+          approvedKm,
+          billableRevenue,
+          companyBilling: Object.values(companyBilling).sort((a, b) => a.company.localeCompare(b.company)),
+          driverUtil: Object.values(driverUtil).sort((a, b) => b.km - a.km)
+        };
+      }
+
+      function buildDriverShareUrl() {
+        const base = window.location.href.replace(/[^/]*(\?.*)?$/, 'driver.html');
+        if (state.apiUrl && !state.apiUrl.endsWith('/api')) {
+          return base + '?api=' + encodeURIComponent(state.apiUrl);
+        }
+        return base;
+      }
+
+      function populateFilters() {
+        const fill = (id, items, allText) => {
+          const el = document.getElementById(id);
+          const cur = el.value;
+          el.innerHTML = '<option value="All">' + allText + '</option>';
+          items.forEach((v) => {
+            const opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = v;
+            el.appendChild(opt);
+          });
+          if (cur && Array.from(el.options).some((o) => o.value === cur)) el.value = cur;
+        };
+        const companies = Array.from(new Set([...(state.lists.companies || DEFAULT_LISTS.companies), ...state.trips.map((t) => t.company)])).filter(Boolean);
+        const drivers = Array.from(new Set([...(state.lists.drivers || DEFAULT_LISTS.drivers), ...state.trips.map((t) => t.driverName)])).filter(Boolean);
+        fill('filter-company', companies, 'All Companies');
+        fill('filter-driver', drivers, 'All Drivers');
+      }
+
+      function renderDashboard() {
+        const filtered = filterTrips(state.trips);
+        const summary = computeSummary(filtered, state.rateCard);
+        const gaps = computeOdometerGaps(state.trips);
+
+        document.getElementById('kpi-total-trips').textContent = summary.totalTrips;
+        document.getElementById('kpi-total-sub').textContent = filtered.length === state.trips.length ? 'All fleet records' : 'Filtered from ' + state.trips.length;
+        document.getElementById('kpi-pending-audits').textContent = summary.pendingAudits;
+        document.getElementById('kpi-flagged-sub').textContent = summary.flaggedCount + ' flagged entry(s)';
+        document.getElementById('kpi-approved-km').textContent = summary.approvedKm.toLocaleString('en-IN') + ' km';
+        document.getElementById('kpi-revenue').textContent = formatCurrency(summary.billableRevenue);
+        document.getElementById('table-count-badge').textContent = filtered.length + ' trip' + (filtered.length === 1 ? '' : 's');
+
+        const linkEl = document.getElementById('driver-link-preview');
+        const driverUrl = buildDriverShareUrl();
+        linkEl.href = driverUrl;
+        linkEl.textContent = driverUrl;
+
+        const tbody = document.getElementById('trip-table-body');
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-slate-400">No matching trips found.</td></tr>';
+        } else {
+          tbody.innerHTML = filtered.slice().reverse().map((t) => {
+            const m = computeTripMetrics(t, state.rateCard);
+            const gapKm = gaps[t.tripId];
+            const rowBg = m.flagType === 'invalid' ? 'bg-rose-50/50' : (m.flagType === 'high' ? 'bg-amber-50/40' : 'hover:bg-slate-50');
+            const flagBadge = m.flagType === 'invalid'
+              ? '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">' + m.auditFlag + '</span>'
+              : (m.flagType === 'high'
+                ? '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">' + m.auditFlag + '</span>'
+                : '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">' + m.auditFlag + '</span>');
+
+            const gapBadge = gapKm !== undefined
+              ? '<div class="mt-1"><span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">⚠️ km gap (' + (gapKm > 0 ? '+' : '') + gapKm + ')</span></div>'
+              : '';
+
+            const statusCls = t.approvalStatus === 'Approved'
+              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+              : (t.approvalStatus === 'Flagged' ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-sky-100 text-sky-800 border-sky-200');
+
+            const tm = computeTimingMetrics(t);
+            const dutyLine = (t.leaveHomeTime || t.returnHomeTime)
+              ? '<div class="text-[11px] text-amber-700 font-medium">Home: ' + escapeHtml(formatDisplayTime(t.leaveHomeTime) || '?') + ' – ' + escapeHtml(formatDisplayTime(t.returnHomeTime) || '?') + ' (' + formatDuration(tm.dutyMins) + ')</div>'
+              : '';
+
+            return (
+              '<tr class="' + rowBg + '">' +
+                '<td class="py-3 px-4 align-top whitespace-nowrap">' +
+                  '<div class="font-bold text-slate-900">' + escapeHtml(t.tripId) + '</div>' +
+                  '<div class="text-xs text-slate-600">' + escapeHtml(formatDisplayDate(t.date)) + '</div>' +
+                  '<div class="text-[11px] text-indigo-700 font-medium">Trip: ' + escapeHtml(formatDisplayTime(t.startTime)) + ' – ' + escapeHtml(formatDisplayTime(t.endTime)) + ' (' + formatDuration(tm.tripMins) + ')</div>' +
+                  dutyLine +
+                '</td>' +
+                '<td class="py-3 px-4 align-top whitespace-nowrap">' +
+                  '<div class="font-semibold text-slate-900">' + escapeHtml(t.driverName) + '</div>' +
+                  '<div class="text-xs text-slate-600">' + escapeHtml(t.carNumber) + '</div>' +
+                  '<div class="text-[11px] text-slate-400">' + escapeHtml(t.carModel) + '</div>' +
+                '</td>' +
+                '<td class="py-3 px-4 align-top">' +
+                  '<div class="font-semibold text-slate-900">' + escapeHtml(t.company) + ' • <span class="font-normal text-slate-600">' + escapeHtml(t.passenger) + '</span></div>' +
+                  '<div class="text-xs text-slate-700">' + escapeHtml(t.pickupLocation) + ' &rarr; ' + escapeHtml(t.dropLocation) + '</div>' +
+                  '<div class="text-[11px] text-slate-400">' + escapeHtml(t.purpose) + (t.remarks ? ' • ' + escapeHtml(t.remarks) : '') + '</div>' +
+                '</td>' +
+                '<td class="py-3 px-4 align-top text-right whitespace-nowrap tabular-nums">' +
+                  '<div class="font-bold ' + (m.totalKm <= 0 ? 'text-rose-600' : 'text-slate-900') + '">' + m.totalKm + ' km</div>' +
+                  '<div class="text-[11px] text-slate-500">' + Number(t.startKm).toLocaleString('en-IN') + ' &rarr; ' + Number(t.endKm).toLocaleString('en-IN') + '</div>' +
+                '</td>' +
+                '<td class="py-3 px-4 align-top whitespace-nowrap">' + flagBadge + gapBadge + '</td>' +
+                '<td class="py-3 px-4 align-top text-right whitespace-nowrap tabular-nums">' +
+                  '<div class="font-bold text-slate-900">' + formatCurrency(m.tripAmount) + '</div>' +
+                  '<div class="text-[11px] text-slate-500">₹' + m.ratePerKm + '/km</div>' +
+                '</td>' +
+                '<td class="py-3 px-4 align-top whitespace-nowrap">' +
+                  '<span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold border ' + statusCls + '">' + escapeHtml(t.approvalStatus) + '</span>' +
+                '</td>' +
+                '<td class="py-3 px-4 align-top text-right whitespace-nowrap">' +
+                  '<div class="inline-flex items-center gap-1.5">' +
+                    '<button type="button" onclick="OfficeApp.setStatus(\'' + escapeHtml(t.tripId) + '\', \'Approved\')" class="px-2.5 py-1 rounded-lg text-xs font-semibold ' + (t.approvalStatus === 'Approved' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200') + '">Approve</button>' +
+                    '<button type="button" onclick="OfficeApp.setStatus(\'' + escapeHtml(t.tripId) + '\', \'Flagged\')" class="px-2.5 py-1 rounded-lg text-xs font-semibold ' + (t.approvalStatus === 'Flagged' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200') + '">Flag</button>' +
+                    '<button type="button" onclick="OfficeApp.openTimingModal(\'' + escapeHtml(t.tripId) + '\')" title="Change Time" class="px-2 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200">⏱️ Change Time</button>' +
+                    '<button type="button" onclick="OfficeApp.viewPhoto(\'' + escapeHtml(t.tripId) + '\')" class="px-2 py-1 rounded-lg text-xs font-semibold ' + (t.photoProof ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-400 border border-slate-200') + '">Photo</button>' +
+                  '</div>' +
+                '</td>' +
+              '</tr>'
+            );
+          }).join('');
+        }
+
+        renderRateCard();
+        renderBillingTables(summary);
+      }
+
+      function renderRateCard() {
+        const list = document.getElementById('rate-card-list');
+        list.innerHTML = Object.keys(state.rateCard).map((model) => (
+          '<div class="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">' +
+            '<span class="text-xs sm:text-sm font-semibold text-slate-800">' + escapeHtml(model) + '</span>' +
+            '<div class="flex items-center gap-1.5">' +
+              '<span class="text-xs text-slate-500">₹</span>' +
+              '<input type="number" min="1" step="0.5" value="' + state.rateCard[model] + '" data-model="' + escapeHtml(model) + '" class="rate-input w-20 rounded-lg border border-slate-300 px-2.5 py-1 text-right text-sm font-bold tabular-nums bg-white" />' +
+              '<span class="text-[11px] text-slate-500">/km</span>' +
+            '</div>' +
+          '</div>'
+        )).join('');
+
+        list.querySelectorAll('.rate-input').forEach((inp) => {
+          inp.addEventListener('input', (ev) => {
+            const model = ev.target.getAttribute('data-model');
+            const val = Number(ev.target.value);
+            if (val > 0) {
+              state.rateCard[model] = val;
+              if (!state.apiUrl) localStorage.setItem(KEYS.DEMO_RATES, JSON.stringify(state.rateCard));
+              const filtered = filterTrips(state.trips);
+              const summary = computeSummary(filtered, state.rateCard);
+              document.getElementById('kpi-revenue').textContent = formatCurrency(summary.billableRevenue);
+              renderBillingTables(summary);
+              const tbody = document.getElementById('trip-table-body');
+              const reversed = filtered.slice().reverse();
+              tbody.querySelectorAll('tr').forEach((tr, idx) => {
+                const trip = reversed[idx];
+                if (!trip || !tr.children[5]) return;
+                const m = computeTripMetrics(trip, state.rateCard);
+                tr.children[5].innerHTML = '<div class="font-bold text-slate-900">' + formatCurrency(m.tripAmount) + '</div><div class="text-[11px] text-slate-500">₹' + m.ratePerKm + '/km</div>';
+              });
+            }
+          });
+        });
+      }
+
+      function renderBillingTables(summary) {
+        const compBody = document.getElementById('billing-summary-body');
+        if (summary.companyBilling.length === 0) {
+          compBody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-slate-400">No Approved trips in current filter.</td></tr>';
+        } else {
+          let totT = 0, totK = 0, totA = 0;
+          compBody.innerHTML = summary.companyBilling.map((c) => {
+            totT += c.trips; totK += c.km; totA += c.amount;
+            return '<tr><td class="py-2.5 px-3 font-semibold text-slate-800">' + escapeHtml(c.company) + '</td><td class="py-2.5 px-3 text-right tabular-nums">' + c.trips + '</td><td class="py-2.5 px-3 text-right tabular-nums">' + c.km.toLocaleString('en-IN') + ' km</td><td class="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums">' + formatCurrency(c.amount) + '</td></tr>';
+          }).join('') +
+          '<tr class="bg-slate-100 font-bold border-t-2 border-slate-300"><td class="py-2.5 px-3">TOTAL APPROVED</td><td class="py-2.5 px-3 text-right tabular-nums">' + totT + '</td><td class="py-2.5 px-3 text-right tabular-nums">' + totK.toLocaleString('en-IN') + ' km</td><td class="py-2.5 px-3 text-right text-emerald-800 tabular-nums">' + formatCurrency(totA) + '</td></tr>';
+        }
+
+        const drvBody = document.getElementById('driver-util-body');
+        drvBody.innerHTML = summary.driverUtil.length === 0
+          ? '<tr><td colspan="7" class="py-3 text-center text-slate-400">No approved driver trips.</td></tr>'
+          : summary.driverUtil.map((d) => (
+            '<tr>' +
+              '<td class="py-2 px-3 font-medium text-slate-800">' + escapeHtml(d.driver) + '</td>' +
+              '<td class="py-2 px-3 text-right tabular-nums">' + d.trips + '</td>' +
+              '<td class="py-2 px-3 text-right tabular-nums">' + d.km.toLocaleString('en-IN') + ' km</td>' +
+              '<td class="py-2 px-3 text-right tabular-nums text-indigo-700 font-semibold">' + formatDuration(d.tripMins) + '</td>' +
+              '<td class="py-2 px-3 text-right tabular-nums text-slate-800 font-semibold">' + formatDuration(d.dutyMins) + '</td>' +
+              '<td class="py-2 px-3 text-right tabular-nums text-amber-700 font-semibold">' + formatDuration(d.transitMins) + '</td>' +
+              '<td class="py-2 px-3 text-right font-semibold tabular-nums">' + formatCurrency(d.amount) + '</td>' +
+            '</tr>'
+          )).join('');
+      }
+
+      async function handleLogin(e) {
+        e.preventDefault();
+        const errEl = document.getElementById('login-error');
+        errEl.classList.add('hidden');
+        const pin = document.getElementById('login-pin').value.trim();
+        const apiUrl = document.getElementById('login-api-url').value.trim();
+        const btn = document.getElementById('login-submit-btn');
+
+        btn.disabled = true;
+        btn.textContent = 'Verifying PIN...';
+
+        try {
+          if (apiUrl) {
+            const sep = apiUrl.includes('?') ? '&' : '?';
+            const res = await fetch(apiUrl + sep + 'action=getTrips&pin=' + encodeURIComponent(pin));
+            const data = await res.json();
+            if (!data || !data.ok) {
+              throw new Error((data && data.error) || 'Invalid Staff PIN or server error');
+            }
+            state.apiUrl = apiUrl;
+            state.pin = pin;
+            state.trips = data.trips || [];
+            if (data.rateCard) state.rateCard = { ...DEFAULT_RATES, ...data.rateCard };
+            if (data.lists) state.lists = data.lists;
+            localStorage.setItem(KEYS.API_URL, apiUrl);
+            document.getElementById('office-conn-pill').innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Live Sheet / Server';
+          } else {
+            if (pin !== '1234') {
+              throw new Error('Incorrect Demo Staff PIN (use 1234).');
+            }
+            state.apiUrl = '';
+            state.pin = pin;
+            state.trips = JSON.parse(localStorage.getItem(KEYS.DEMO_TRIPS) || 'null') || SAMPLE_TRIPS.map((t) => ({ ...t }));
+            state.rateCard = JSON.parse(localStorage.getItem(KEYS.DEMO_RATES) || 'null') || { ...DEFAULT_RATES };
+            state.lists = JSON.parse(localStorage.getItem(KEYS.DEMO_LISTS) || 'null') || {
+              ...DEFAULT_LISTS,
+              drivers: [...DEFAULT_LISTS.drivers],
+              vehicles: [...DEFAULT_LISTS.vehicles],
+              vehicleModels: { ...DEFAULT_LISTS.vehicleModels },
+              companies: [...DEFAULT_LISTS.companies],
+              purposes: [...DEFAULT_LISTS.purposes]
+            };
+            document.getElementById('office-conn-pill').innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Offline Demo';
+          }
+
+          state.unlocked = true;
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('office-shell').classList.remove('hidden');
+          populateFilters();
+          renderDashboard();
+        } catch (err) {
+          errEl.textContent = err.message || String(err);
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Unlock Office Dashboard';
+        }
+      }
+
+      async function refreshFromServer() {
+        if (!state.apiUrl) {
+          showToast('Offline Demo mode — connect Apps Script URL or local server to refresh live.', 'amber');
+          return;
+        }
+        try {
+          const sep = state.apiUrl.includes('?') ? '&' : '?';
+          const res = await fetch(state.apiUrl + sep + 'action=getTrips&pin=' + encodeURIComponent(state.pin));
+          const data = await res.json();
+          if (data && data.ok) {
+            state.trips = data.trips || [];
+            if (data.rateCard) state.rateCard = { ...state.rateCard, ...data.rateCard };
+            if (data.lists) state.lists = data.lists;
+            populateFilters();
+            renderDashboard();
+            showToast('Refreshed ' + state.trips.length + ' live trips!', 'emerald');
+          }
+        } catch (err) {
+          showToast('Refresh failed: ' + err.message, 'rose');
+        }
+      }
+
+      async function setStatus(tripId, status) {
+        const trip = state.trips.find((t) => t.tripId === tripId);
+        if (!trip) return;
+        trip.approvalStatus = status;
+        if (!state.apiUrl) localStorage.setItem(KEYS.DEMO_TRIPS, JSON.stringify(state.trips));
+        renderDashboard();
+        showToast(tripId + ' marked ' + status, status === 'Approved' ? 'emerald' : 'amber');
+
+        if (state.apiUrl) {
+          try {
+            await fetch(state.apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ action: 'updateStatus', pin: state.pin, tripId, approvalStatus: status })
+            });
+          } catch (err) {
+            showToast('Sync error: ' + err.message, 'rose');
+          }
+        }
+      }
+
+      async function syncRatesToServer() {
+        if (!state.apiUrl) {
+          localStorage.setItem(KEYS.DEMO_RATES, JSON.stringify(state.rateCard));
+          showToast('Rates saved in Offline Demo mode.', 'indigo');
+          return;
+        }
+        try {
+          const res = await fetch(state.apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'updateRates', pin: state.pin, rateCard: state.rateCard })
+          });
+          const data = await res.json();
+          if (data && data.ok) showToast('Rates synced to backend!', 'emerald');
+          else showToast((data && data.error) || 'Failed to save rates', 'rose');
+        } catch (err) {
+          showToast('Rate sync error: ' + err.message, 'rose');
+        }
+      }
+
+      function buildTabular(trips, delimiter) {
+        const headers = [
+          'Trip ID', 'Date', 'Leave Home Time', 'Start Time', 'End Time', 'Return Home Time',
+          'Trip Duration', 'Home-to-Home Duty', 'Transit Diff',
+          'Driver Name', 'Car Number', 'Car Model',
+          'Company / Client', 'Officer / Passenger', 'Pickup Location', 'Drop Location',
+          'Start km', 'End km', 'Total km', 'Purpose', 'Rate/km (INR)', 'Trip Amount (INR)',
+          'Audit Flag', 'Approval Status', 'Remarks', 'Photo Proof'
+        ];
+        const esc = (v) => {
+          const s = String(v ?? '');
+          if (delimiter === '\t') return s.replace(/[\t\r\n]+/g, ' ');
+          return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        };
+        const rows = [headers.map(esc).join(delimiter)];
+        trips.forEach((t) => {
+          const m = computeTripMetrics(t, state.rateCard);
+          const tm = computeTimingMetrics(t);
+          const photo = String(t.photoProof || '').startsWith('data:image/') ? '[Uploaded Image]' : (t.photoProof || '');
+          rows.push([
+            t.tripId, formatDisplayDate(t.date),
+            formatDisplayTime(t.leaveHomeTime), formatDisplayTime(t.startTime),
+            formatDisplayTime(t.endTime), formatDisplayTime(t.returnHomeTime),
+            formatDuration(tm.tripMins), formatDuration(tm.dutyMins), formatDuration(tm.transitMins),
+            t.driverName, t.carNumber, t.carModel, t.company, t.passenger,
+            t.pickupLocation, t.dropLocation, t.startKm, t.endKm, m.totalKm,
+            t.purpose, m.ratePerKm, m.tripAmount.toFixed(2), m.auditFlag,
+            t.approvalStatus, t.remarks || '', photo
+          ].map(esc).join(delimiter));
+        });
+        return rows.join('\n');
+      }
+
+      function exportCSV() {
+        const filtered = filterTrips(state.trips);
+        const csv = buildTabular(filtered, ',');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'fleet-office-ledger-' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported ' + filtered.length + ' rows to CSV', 'emerald');
+      }
+
+      async function copyTSV() {
+        const filtered = filterTrips(state.trips);
+        try {
+          await navigator.clipboard.writeText(buildTabular(filtered, '\t'));
+          showToast('Copied ' + filtered.length + ' rows for Google Sheets!', 'emerald');
+        } catch {
+          showToast('Clipboard blocked — use Export CSV.', 'amber');
+        }
+      }
+
+      async function copyDriverLink() {
+        const url = buildDriverShareUrl();
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Copied Driver Link! Share on WhatsApp with drivers.', 'emerald');
+        } catch {
+          showToast('Driver URL: ' + url, 'indigo');
+        }
+      }
+
+      function viewPhoto(tripId) {
+        const trip = state.trips.find((t) => t.tripId === tripId);
+        if (!trip) return;
+        const img = document.getElementById('photo-modal-img');
+        const empty = document.getElementById('photo-modal-empty');
+        const link = document.getElementById('photo-modal-link');
+        document.getElementById('photo-modal-subtitle').textContent = trip.tripId + ' • ' + trip.driverName + ' (' + trip.carNumber + ')';
+        if (trip.photoProof) {
+          img.src = trip.photoProof;
+          img.classList.remove('hidden');
+          empty.classList.add('hidden');
+          if (!trip.photoProof.startsWith('data:image/')) {
+            link.href = trip.photoProof;
+            link.classList.remove('hidden');
+          } else {
+            link.classList.add('hidden');
+          }
+        } else {
+          img.classList.add('hidden');
+          link.classList.add('hidden');
+          empty.classList.remove('hidden');
+        }
+        document.getElementById('photo-modal').classList.remove('hidden');
+      }
+
+      function updateTimingModalPreview() {
+        const leaveHomeTime = document.getElementById('tm-leave-home').value;
+        const startTime = document.getElementById('tm-start').value;
+        const endTime = document.getElementById('tm-end').value;
+        const returnHomeTime = document.getElementById('tm-return-home').value;
+        const tm = computeTimingMetrics({ leaveHomeTime, startTime, endTime, returnHomeTime });
+        document.getElementById('tm-trip-dur').textContent = formatDuration(tm.tripMins);
+        document.getElementById('tm-duty-dur').textContent = formatDuration(tm.dutyMins);
+        document.getElementById('tm-transit-dur').textContent = formatDuration(tm.transitMins);
+      }
+
+      function openTimingModal(tripId) {
+        const trip = state.trips.find((t) => t.tripId === tripId);
+        if (!trip) return;
+        state.editingTimingTripId = tripId;
+        document.getElementById('timing-modal-subtitle').textContent =
+          trip.tripId + ' • ' + trip.driverName + ' (' + formatDisplayDate(trip.date) + ')';
+        document.getElementById('tm-leave-home').value = trip.leaveHomeTime || '';
+        document.getElementById('tm-start').value = trip.startTime || '';
+        document.getElementById('tm-end').value = trip.endTime || '';
+        document.getElementById('tm-return-home').value = trip.returnHomeTime || '';
+        updateTimingModalPreview();
+        document.getElementById('timing-modal').classList.remove('hidden');
+      }
+
+      function closeTimingModal() {
+        state.editingTimingTripId = '';
+        document.getElementById('timing-modal').classList.add('hidden');
+      }
+
+      async function saveTimingEdit(e) {
+        e.preventDefault();
+        const trip = state.trips.find((t) => t.tripId === state.editingTimingTripId);
+        if (!trip) return;
+
+        const leaveHomeTime = document.getElementById('tm-leave-home').value;
+        const startTime = document.getElementById('tm-start').value;
+        const endTime = document.getElementById('tm-end').value;
+        const returnHomeTime = document.getElementById('tm-return-home').value;
+
+        trip.leaveHomeTime = leaveHomeTime;
+        trip.startTime = startTime;
+        trip.endTime = endTime;
+        trip.returnHomeTime = returnHomeTime;
+
+        if (!state.apiUrl) localStorage.setItem(KEYS.DEMO_TRIPS, JSON.stringify(state.trips));
+        closeTimingModal();
+        renderDashboard();
+        showToast('Updated timing for ' + trip.tripId, 'emerald');
+
+        if (state.apiUrl) {
+          try {
+            const res = await fetch(state.apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'updateTiming',
+                pin: state.pin,
+                tripId: trip.tripId,
+                leaveHomeTime,
+                startTime,
+                endTime,
+                returnHomeTime
+              })
+            });
+            const data = await res.json();
+            if (!data || !data.ok) {
+              showToast((data && data.error) || 'Failed to sync timing', 'rose');
+            }
+          } catch (err) {
+            showToast('Timing sync error: ' + err.message, 'rose');
+          }
+        }
+      }
+
+      function renderListsModal() {
+        const l = state.lists;
+        const makeChips = (kind, items) => (items || []).map((val) => (
+          '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-300 text-xs font-semibold text-slate-800">' +
+            escapeHtml(val) +
+            '<button type="button" onclick="OfficeApp.removeListItem(\'' + kind + '\', \'' + escapeHtml(val) + '\')" class="text-rose-500 hover:text-rose-700 font-bold">&times;</button>' +
+          '</span>'
+        )).join('');
+
+        document.getElementById('lm-drivers-list').innerHTML = makeChips('drivers', l.drivers);
+        document.getElementById('lm-companies-list').innerHTML = makeChips('companies', l.companies);
+        document.getElementById('lm-purposes-list').innerHTML = makeChips('purposes', l.purposes);
+        document.getElementById('lm-vehicles-list').innerHTML = (l.vehicles || []).map((car) => {
+          const model = (l.vehicleModels && l.vehicleModels[car]) || '';
+          return (
+            '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-300 text-xs font-semibold text-slate-800">' +
+              escapeHtml(car) + (model ? ' <span class="text-slate-400">(' + escapeHtml(model) + ')</span>' : '') +
+              '<button type="button" onclick="OfficeApp.removeListItem(\'vehicles\', \'' + escapeHtml(car) + '\')" class="text-rose-500 hover:text-rose-700 font-bold">&times;</button>' +
+            '</span>'
+          );
+        }).join('');
+
+        const modelSelect = document.getElementById('lm-new-car-model');
+        modelSelect.innerHTML = Object.keys(state.rateCard).map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + '</option>').join('');
+      }
+
+      function openListsModal() {
+        if (!state.lists.vehicles) state.lists.vehicles = [...DEFAULT_LISTS.vehicles];
+        if (!state.lists.vehicleModels) state.lists.vehicleModels = { ...DEFAULT_LISTS.vehicleModels };
+        if (!state.lists.purposes) state.lists.purposes = [...DEFAULT_LISTS.purposes];
+        renderListsModal();
+        document.getElementById('lists-modal').classList.remove('hidden');
+      }
+
+      function closeListsModal() {
+        document.getElementById('lists-modal').classList.add('hidden');
+      }
+
+      function addListItem(kind) {
+        if (kind === 'drivers') {
+          const inp = document.getElementById('lm-new-driver');
+          const val = inp.value.trim();
+          if (!val) return;
+          if (!state.lists.drivers.includes(val)) state.lists.drivers.push(val);
+          inp.value = '';
+        } else if (kind === 'companies') {
+          const inp = document.getElementById('lm-new-company');
+          const val = inp.value.trim();
+          if (!val) return;
+          if (!state.lists.companies.includes(val)) state.lists.companies.push(val);
+          inp.value = '';
+        } else if (kind === 'purposes') {
+          const inp = document.getElementById('lm-new-purpose');
+          const val = inp.value.trim();
+          if (!val) return;
+          if (!state.lists.purposes.includes(val)) state.lists.purposes.push(val);
+          inp.value = '';
+        } else if (kind === 'vehicles') {
+          const carInp = document.getElementById('lm-new-car-number');
+          const modelSel = document.getElementById('lm-new-car-model');
+          const carVal = carInp.value.trim();
+          if (!carVal) return;
+          if (!state.lists.vehicles.includes(carVal)) state.lists.vehicles.push(carVal);
+          state.lists.vehicleModels = state.lists.vehicleModels || {};
+          state.lists.vehicleModels[carVal] = modelSel.value;
+          carInp.value = '';
+        }
+        renderListsModal();
+      }
+
+      function removeListItem(kind, value) {
+        if (!Array.isArray(state.lists[kind]) || state.lists[kind].length <= 1) {
+          showToast('Keep at least 1 item in ' + kind + '.', 'amber');
+          return;
+        }
+        state.lists[kind] = state.lists[kind].filter((v) => v !== value);
+        if (kind === 'vehicles' && state.lists.vehicleModels) {
+          delete state.lists.vehicleModels[value];
+        }
+        renderListsModal();
+      }
+
+      async function saveListsToServer() {
+        populateFilters();
+        closeListsModal();
+        if (!state.apiUrl) {
+          localStorage.setItem(KEYS.DEMO_LISTS, JSON.stringify(state.lists));
+          showToast('Form lists saved locally!', 'emerald');
+          return;
+        }
+        try {
+          const res = await fetch(state.apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'updateLists', pin: state.pin, lists: state.lists })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            if (data.lists) state.lists = data.lists;
+            populateFilters();
+            showToast('Form lists updated! Drivers will see new options.', 'emerald');
+          } else {
+            showToast((data && data.error) || 'Failed to save lists', 'rose');
+          }
+        } catch (err) {
+          showToast('List sync error: ' + err.message, 'rose');
+        }
+      }
+
+      function lockDashboard() {
+        state.unlocked = false;
+        state.pin = '';
+        document.getElementById('login-pin').value = '';
+        document.getElementById('office-shell').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+      }
+
+      function resetFilters() {
+        ['filter-company', 'filter-driver', 'filter-status'].forEach((id) => { document.getElementById(id).value = 'All'; });
+        ['filter-date-from', 'filter-date-to', 'filter-search'].forEach((id) => { document.getElementById(id).value = ''; });
+        renderDashboard();
+      }
+
+      function showToast(msg, tone) {
+        const box = document.getElementById('toast-container');
+        const colors = {
+          emerald: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+          amber: 'bg-amber-900 text-amber-50 border-amber-700',
+          rose: 'bg-rose-900 text-rose-50 border-rose-700',
+          indigo: 'bg-indigo-900 text-indigo-50 border-indigo-700'
+        };
+        const el = document.createElement('div');
+        el.className = 'pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-semibold ' + (colors[tone] || colors.indigo);
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+      }
+
+      function init() {
+        document.getElementById('login-api-url').value = detectDefaultApiUrl();
+        document.getElementById('staff-login-form').addEventListener('submit', handleLogin);
+        document.getElementById('timing-edit-form').addEventListener('submit', saveTimingEdit);
+        ['tm-leave-home', 'tm-start', 'tm-end', 'tm-return-home'].forEach((id) => {
+          const el = document.getElementById(id);
+          el.addEventListener('input', updateTimingModalPreview);
+          el.addEventListener('change', updateTimingModalPreview);
+        });
+        ['filter-company', 'filter-driver', 'filter-status', 'filter-date-from', 'filter-date-to', 'filter-search'].forEach((id) => {
+          const el = document.getElementById(id);
+          el.addEventListener('input', renderDashboard);
+          el.addEventListener('change', renderDashboard);
+        });
+      }
+
+      window.OfficeApp = {
+        getState: () => state,
+        setStatus,
+        viewPhoto,
+        closePhotoModal: () => document.getElementById('photo-modal').classList.add('hidden'),
+        openTimingModal,
+        closeTimingModal,
+        openListsModal,
+        closeListsModal,
+        addListItem,
+        removeListItem,
+        saveListsToServer,
+        openSetupModal: () => document.getElementById('setup-modal').classList.remove('hidden'),
+        closeSetupModal: () => document.getElementById('setup-modal').classList.add('hidden'),
+        resetFilters,
+        exportCSV,
+        copyTSV,
+        copyDriverLink,
+        refreshFromServer,
+        syncRatesToServer,
+        lockDashboard,
+        computeTripMetrics,
+        computeTimingMetrics,
+        computeSummary,
+        computeOdometerGaps
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
